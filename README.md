@@ -17,7 +17,9 @@ npm run build      # xuất ra dist/
 ```
 
 ## Deploy
-Mỗi lần push lên nhánh `main`, Vercel tự build (`npm run build`, thư mục `dist`) và cập nhật link.
+- Link: https://liberal-a-day-with-quan.vercel.app (có header `noindex`).
+- Repo: https://github.com/baquan3q-hub/liberal-a-day-with-quan (private).
+- Mỗi lần push lên nhánh `main`, Vercel tự build (`npm run build`, thư mục `dist`) và cập nhật link.
 
 ## Lưu ý nội dung
 - Mọi mốc thời gian và chữ trên màn hình nằm trong `src/data/day.js`.
