@@ -1,6 +1,7 @@
 // Build the instrumental soundtrack (length = DURATION from day.js) and mux it with the rendered video.
 //   node scripts/audio.mjs   -> film/output/_audio.wav + film/output/Liberal_A_Day_with_Quan_<DURATION>s.mp4
-// Music: clean-tech logo intro (0–9 s), then the 15 s corporate bed looped with short crossfades.
+// Music: clean-tech logo intro (0–9 s), then one long corporate track played once (no loop), crossfading into
+// a funky track for the last 26 s (summary + end card); its own fade-out lands on the final seconds so the film loops cleanly.
 // SFX on the timeline: soft pop when each step card appears, whoosh at chapter changes, a short reader beep on each
 // card tap and on the canteen face check-in, a soft tick as each notice icon flies out (synthesised sine,
 // no extra files), chime on the end card.
@@ -18,14 +19,17 @@ mkdirSync(OUT, { recursive: true });
 
 const F = {
   intro: resolve(SND, 'Sound_Intro and background', 'vadim_makes_sound-clean-tech-logo-intro-550965.mp3'),
-  bed: resolve(SND, 'Sound_Intro and background', 'hjpl9g1o-corporate-15s-short-545563.mp3'),
+  bed: resolve(SND, 'Sound_Intro and background', 'atlasaudio-upbeat-corporate-636762.mp3'),  // 187.9 s, −14.1 LUFS
+  outro: resolve(SND, 'Sound_Intro and background', 'prettyjohn1-funk-funky-music_32sec-483398.mp3'), // 32 s, −8.8 LUFS
   pop: resolve(SND, 'SoundEffect_SFX', 'universfield-bubble-pop-02-293341.mp3'),
   whoosh: resolve(SND, 'SoundEffect_SFX', 'whoosh-sfx.mp3'),
   chime: resolve(SND, 'SoundEffect_SFX', 'apple-pay-sound-effect-original.mp3'),
 };
 for (const [k, f] of Object.entries(F)) if (!existsSync(f)) { console.error(`Missing ${k}: ${f}`); process.exit(1); }
 
-const BED_LEN = 12.9, BED_START = 8.6, BED_STEP = 12.2, XF = 0.7; // seconds — the 15 s track has a fade-out tail after ~12.6 s, so loop only the musical part
+// seconds: the bed enters under the intro sting's fade; the outro track takes over at OUTRO_AT with an XF-long crossfade.
+// Gains bring both tracks to about −24 LUFS so the SFX stay on top and the handover has no jump in level.
+const BED_START = 8.6, OUTRO_AT = DURATION - 26, XF = 6, BED_GAIN = 0.32, OUTRO_GAIN = 0.175;
 const inputs = [], filters = [], mixLabels = [];
 let nIn = 0;
 const add = (file) => { inputs.push('-i', file); return nIn++; };
@@ -38,17 +42,12 @@ const ms = (s) => Math.round(s * 1000);
   filters.push(`[${i}:a]atrim=0:9.2,afade=t=out:st=7.8:d=1.4,volume=1.0[intro]`);
   mixLabels.push('[intro]');
 }
-// 2) corporate bed, looped with crossfades until the summary, then faded out before the end card
-const bedI = add(F.bed);
-const starts = [];
-for (let st = BED_START; st < DURATION - 1; st += BED_STEP) starts.push(st);
-const lbl = (p) => starts.map((_, k) => `[${p}${k}]`).join('');
-filters.push(`[${bedI}:a]asplit=${starts.length}${lbl('bs')}`);
-starts.forEach((st, k) => {
-  const len = Math.min(BED_LEN, DURATION - st);
-  filters.push(`[bs${k}]atrim=0:${len.toFixed(3)},asetpts=PTS-STARTPTS,afade=t=in:d=${XF},afade=t=out:st=${(len - XF).toFixed(3)}:d=${XF},adelay=${ms(st)}|${ms(st)}[bed${k}]`);
-});
-filters.push(`${lbl('bed')}amix=inputs=${starts.length}:normalize=0,volume=0.55,afade=t=out:st=${DURATION - 3.4}:d=3.2[bed]`);
+// 2) one continuous bed: corporate track from BED_START, crossfaded into the funky outro, faded out at the very end
+const bedI = add(F.bed), outI = add(F.outro);
+const bedLen = OUTRO_AT + XF - BED_START, outLen = DURATION - OUTRO_AT;
+filters.push(`[${bedI}:a]atrim=0:${bedLen.toFixed(3)},asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo,volume=${BED_GAIN},afade=t=in:d=1.2,afade=t=out:st=${(bedLen - XF).toFixed(3)}:d=${XF}:curve=qsin,adelay=${ms(BED_START)}|${ms(BED_START)}[bedA]`);
+filters.push(`[${outI}:a]atrim=0:${outLen.toFixed(3)},asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo,volume=${OUTRO_GAIN},afade=t=in:d=${XF}:curve=qsin,afade=t=out:st=${(outLen - 1.6).toFixed(3)}:d=1.4,adelay=${ms(OUTRO_AT)}|${ms(OUTRO_AT)}[bedB]`);
+filters.push(`[bedA][bedB]amix=inputs=2:normalize=0[bed]`);
 mixLabels.push('[bed]');
 
 // 3) SFX
