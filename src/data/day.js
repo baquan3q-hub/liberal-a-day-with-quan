@@ -3,6 +3,7 @@
 // Sample data only: fictional students, fictional school. Items flagged `confirm` are waiting
 // for the product team (see 01_Brief/Can_xac_nhan_doi_san_pham.md).
 
+export const DISSOLVES = [130.5,139.5];
 export const DURATION = 201;
 export const DAY_T0 = 9;        // intro ends, the school day starts
 export const SUMMARY_T0 = 175;  // the day ends, summary cards

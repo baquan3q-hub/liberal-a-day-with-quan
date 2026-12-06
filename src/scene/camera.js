@@ -29,11 +29,12 @@ const KEYS = [
   { t: 101, p: [10, 120, 95], l: [10, 0, 0], drift: 0 },
   { t: 112, p: [-10, 95, 120], l: [0, 0, 5], drift: 0, blend: 2.2 },
 ];
-const BLEND = 1.8;
+const BLEND = 2.6;
 
 // Close-ups for the beats added on the 201 s timeline (timeline time). Each one blends over the base
 // camera with a smooth in/out, so the original choreography underneath stays untouched.
 const OVERLAYS = [
+  {t0:176,t1:201,fin:5,fout:2.5,p:[98,330,65],l:[34,0,-40],drift:.021,t:176},
   { t0: 23.6, t1: 29.4, fin: 1.4, fout: 1.2, p: [-44.2, 6.6, 12.4], l: [-40.9, 1.5, 3.8] },   // card tap: boarding
   { t0: 34.0, t1: 43.6, fin: 2.0, fout: 1.6, follow: [-9, 24, -12] },                         // live trip: closer chase
   { t0: 52.4, t1: 56.2, fin: 1.0, fout: 1.2, p: [56.0, 2.9, 11.5], l: [58.4, 1.5, 3.6] },      // card tap: getting off
@@ -55,7 +56,7 @@ export const AREA_POSES = {
 };
 
 const v = (a) => new THREE.Vector3(a[0], a[1], a[2]);
-const smooth = (k) => k * k * (3 - 2 * k);
+const smooth = (k) => k*k*k*(k*(6*k-15)+10);
 
 function resolve(key, t, bus) {
   if (key.glide) {
@@ -81,7 +82,7 @@ export function timelinePose(T, bus) {
   const base = scenePose(sceneT(T), bus);
   for (const o of OVERLAYS) {
     if (T <= o.t0 || T >= o.t1) continue;
-    const w = smooth(Math.min(1, (T - o.t0) / o.fin, (o.t1 - T) / o.fout));
+    const w = smooth(Math.min(1, (T - o.t0) / Math.max(1.2,o.fin), (o.t1 - T) / Math.max(1.2,o.fout)));
     const a = resolve(o, T, bus);
     base.p.lerp(a.p, w); base.l.lerp(a.l, w);
   }
@@ -96,7 +97,10 @@ function scenePose(t, bus) {
   if (i > 0 && t - KEYS[i].t < blend) {
     const prev = resolve(KEYS[i - 1], t, bus);
     const k = smooth((t - KEYS[i].t) / blend);
-    return { p: prev.p.lerp(cur.p, k), l: prev.l.lerp(cur.l, k) };
+    const distance = prev.p.distanceTo(cur.p);
+    prev.p.lerp(cur.p,k);
+    if(distance>40) prev.p.y += Math.sin(Math.PI*k)*distance*.25;
+    return { p: prev.p, l: prev.l.lerp(cur.l, k) };
   }
   return cur;
 }
@@ -127,7 +131,7 @@ export class CameraRig {
       const sph = new THREE.Spherical().setFromVector3(d);
       sph.theta += this.az;
       sph.phi = THREE.MathUtils.clamp(sph.phi - this.el, 0.12, 1.45);
-      sph.radius = THREE.MathUtils.clamp(r, 6, 320);
+      sph.radius = THREE.MathUtils.clamp(r, 6, 550);
       pose.p = pose.l.clone().add(new THREE.Vector3().setFromSpherical(sph));
       // smooth the final camera a little for a game-like feel
       if (this.pose) {

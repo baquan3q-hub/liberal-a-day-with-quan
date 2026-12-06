@@ -1,8 +1,10 @@
 // The shared 3D map. buildWorld() creates it once; updateWorld(W, t) poses everything for timeline time t.
 // Layout: x = east, z = south. Main road on z = 0.
+import { buildCoverage } from './coverage.js';
+import { createProps, surface } from './props.js';
 import * as THREE from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { box, mat, house, tubeHouse, tree, lamp, schoolBus, car, person, cutawayBuilding, desk, studentCard, faceKiosk, BUS_FLOOR } from './kit.js';
+import { box, mat, schoolBus, car, person, cutawayBuilding, desk, studentCard, faceKiosk, BUS_FLOOR } from './kit.js';
 import { RoutePath, schedule, track } from './path.js';
 import { stepAt, sceneT, sceneHold, TAPS, FACE, CHAT, CHAT_DUR, MEETING_TAG } from '../data/day.js';
 import { drawTV, drawOffice, drawKiosk } from './screens.js';
@@ -206,19 +208,24 @@ export function buildWorld(scene) {
   scene.background = new THREE.Color('#CFE3F5');
 
   // ground
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 700), mat('#86B85A'));
+  const props = createProps(scene);
+  const surfaces = [];
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1200), surface('grass', '#86B85A', 1400, 1200));
+  surfaces.push(ground.material.userData.ready);
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 
   // roads
-  const flat = (x, z, w, d, color, y = 0.05, h = 0.1) => {
-    const r = box(w, h, d, color); r.position.set(x, y, z); r.castShadow = false; scene.add(r); return r;
+  const flat = (x, z, w, d, color, y = 0.05, h = 0.1, tex = null) => {
+    const r = box(w, h, d, color); r.position.set(x, y, z); r.castShadow = false; scene.add(r);
+    if (tex) { r.material = surface(tex, color, w, d); surfaces.push(r.material.userData.ready); }
+    return r;
   };
-  flat(0, 0, 280, 9, '#4A4F55');
+  flat(0, 0, 280, 9, '#4A4F55', 0.05, 0.1, 'asphalt');
   for (let x = -136; x < 140; x += 6) flat(x, 0, 3, 0.25, '#F5F5F5', 0.11, 0.02);
-  flat(-72, -23, 8, 46, '#4A4F55');
-  flat(-97, -45, 58, 8, '#4A4F55');
-  flat(0, 5.6, 280, 2.2, '#D7D2C8', 0.1, 0.2);
-  flat(0, -5.6, 280, 2.2, '#D7D2C8', 0.1, 0.2);
+  flat(-72, -23, 8, 46, '#4A4F55', 0.05, 0.1, 'asphalt');
+  flat(-97, -45, 58, 8, '#4A4F55', 0.05, 0.1, 'asphalt');
+  flat(0, 5.6, 280, 2.2, '#D7D2C8', 0.1, 0.2, 'paving');
+  flat(0, -5.6, 280, 2.2, '#D7D2C8', 0.1, 0.2, 'paving');
   for (let i = 0; i < 6; i++) flat(64, -3.5 + i * 1.4, 4, 0.7, '#F5F5F5', 0.11, 0.02); // zebra crossing
   const shelter = (x, z) => {
     const g = new THREE.Group();
@@ -247,12 +254,8 @@ export function buildWorld(scene) {
   const flag = box(2.2, 1.4, 0.05, '#DA251D'); flag.position.set(77.2, 8.2, 11.5); scene.add(flag);
   const star = box(0.5, 0.5, 0.06, '#FFDD00'); star.position.set(77.2, 8.2, 11.5); star.rotation.z = Math.PI / 4; scene.add(star);
 
-  // main block (decorative)
-  const main = new THREE.Group();
-  const mb = box(30, 11, 10, '#F7F3EA'); mb.position.y = 5.5; main.add(mb);
-  for (let f = 0; f < 3; f++) { const s = box(27, 1.2, 0.1, '#8FB8D8', { roughness: 0.2 }); s.position.set(0, 2 + f * 3.4, -5.05); main.add(s); }
-  const band = box(30.4, 0.6, 10.4, '#1A73E8'); band.position.y = 11; main.add(band);
-  main.position.set(62, 0, 58); scene.add(main);
+  // main block (decorative, props.glb)
+  props.school(62, 58);
 
   // cutaway buildings, rotated so doors face north
   const mk = (key, [x, z], spec) => {
@@ -321,28 +324,28 @@ export function buildWorld(scene) {
   const keepOut = [[-45, 14, 7], [-82, -28, 7], [-104, -45, 18], [-90, -51, 6]];
   const free = (x, z) => keepOut.every(([kx, kz, r]) => Math.hypot(x - kx, z - kz) > r);
   for (let x = -134; x <= 26; x += 6) {
-    if (free(x, -11.5) && Math.abs(x + 72) > 6) { const h = tubeHouse(Math.floor(rnd() * 100)); h.position.set(x, 0, -11.5); scene.add(h); }
-    if (free(x, 11.5) && Math.abs(x + 45) > 6.5 && Math.abs(x + 50) > 4) { const h = tubeHouse(Math.floor(rnd() * 100)); h.position.set(x, 0, 11.5); h.rotation.y = Math.PI; scene.add(h); }
+    if (free(x, -11.5) && Math.abs(x + 72) > 6) { props.tube(Math.floor(rnd() * 100), x, -11.5); }
+    if (free(x, 11.5) && Math.abs(x + 45) > 6.5 && Math.abs(x + 50) > 4) { props.tube(Math.floor(rnd() * 100), x, 11.5, Math.PI); }
   }
-  for (let x = 32; x <= 134; x += 6.5) { const h = tubeHouse(Math.floor(rnd() * 100)); h.position.set(x, 0, -11.5); scene.add(h); }
+  for (let x = 32; x <= 134; x += 6.5) props.tube(Math.floor(rnd() * 100), x, -11.5);
   const spots = [];
   for (let gx = -132; gx <= 20; gx += 12) for (const gz of [-26, -38, 26, 38, 50, 62]) spots.push([gx + rnd() * 3, gz + rnd() * 2]);
   for (let gx = 32; gx <= 132; gx += 13) for (const gz of [-26, -40, -54]) spots.push([gx, gz]);
   spots.forEach(([x, z], i) => {
     if (!free(x, z) || Math.abs(x + 72) < 8 || (z < -32 && x < -62)) return;
-    const h = house(i, 6 + rnd() * 3, 6 + rnd() * 2, 1 + (i % 2)); h.position.set(x, 0, z); h.rotation.y = z < 0 ? 0 : Math.PI; scene.add(h);
+    props.house(i, 6 + rnd() * 3, 6 + rnd() * 2, 1 + (i % 2), x, z, z < 0 ? 0 : Math.PI);
   });
-  const ben = house(3, 7, 7, 2); ben.position.set(P.benHome[0], 0, P.benHome[1]); ben.rotation.y = Math.PI / 2; scene.add(ben);
+  props.house(3, 7, 7, 2, P.benHome[0], P.benHome[1], Math.PI / 2);
   for (let i = 0; i < 170; i++) {
     const x = -170 + rnd() * 340, z = -120 + rnd() * 240;
     if (Math.abs(z) < 18 || (x > 28 && x < 120 && z > 3 && z < 69) || (Math.abs(x + 72) < 7 && z < 0 && z > -52)
       || (x < -66 && z < -34 && z > -58) || !free(x, z)) continue;
-    const tr = tree(i, 0.8 + rnd() * 0.6); tr.position.set(x, 0, z); scene.add(tr);
+    props.tree(i, 0.8 + rnd() * 0.6, x, z);
   }
   for (const [x, z] of [[66, 12], [108, 12], [108, 46], [36, 56], [95, 49], [112, 30], [60, 46]]) {
-    const tr = tree(Math.round(x), 1.1); tr.position.set(x, 0, z); scene.add(tr);
+    props.tree(Math.round(x), 1.1, x, z);
   }
-  for (let x = -132; x <= 132; x += 24) { const l = lamp(); l.position.set(x, 0, 6.6); l.rotation.y = Math.PI / 2; scene.add(l); }
+  for (let x = -132; x <= 132; x += 24) props.lamp(x, 6.6, Math.PI / 2);
 
   // vehicles
   W.bus = schoolBus({ interior: true }); scene.add(W.bus);
@@ -419,6 +422,11 @@ export function buildWorld(scene) {
     ring.rotation.x = -Math.PI / 2; ring.position.set(n.to[0], 0.4, n.to[1]); ring.renderOrder = 3; scene.add(ring);
     return { ...n, env, ring };
   });
+  W.ready = Promise.all([
+    buildCoverage(scene).then(update => { W.coverage = update; }),
+    props.load(),
+    Promise.allSettled(surfaces),
+  ]);
   return W;
 }
 
@@ -465,6 +473,13 @@ export function updateWorld(W, T, { openRoofs = [], pulse = true } = {}) {
   W.sun.color.copy(L.sun); W.sun.intensity = L.sunI; W.hemi.intensity = L.hemiI;
   W.sun.position.set(Math.sin(L.az) * Math.cos(L.el) * 200, Math.sin(L.el) * 200, -Math.cos(L.az) * Math.cos(L.el) * 120 + 40);
   W.sun.target.position.set(0, 0, 10);
+  const coverage = THREE.MathUtils.smoothstep(T,176,181) * (1-THREE.MathUtils.smoothstep(T,198.5,201));
+  W.coverage?.(T);
+  W.scene.fog.far = 520 + 580*coverage;
+  W.sun.intensity = THREE.MathUtils.lerp(L.sunI,2.3,coverage);
+  W.hemi.intensity = THREE.MathUtils.lerp(L.hemiI,2.1,coverage);
+  W.sun.color.lerp(new THREE.Color(0xffdaa9),coverage);
+  W.sun.position.lerp(new THREE.Vector3(-155,83,115),coverage);
   const night = t > 89 && t < 104;
   W.homeLight.intensity = night ? 40 * Math.min(1, (t - 89) / 1.5, (104 - t) / 1.5) : 0;
 
@@ -618,17 +633,9 @@ export function updateWorld(W, T, { openRoofs = [], pulse = true } = {}) {
     roof.material.opacity = 1 - open; roof.visible = open < 0.98; roof.castShadow = open < 0.3;
   }
 
-  // pins + event pulse
+  // pins (the ground event pulse was removed in round 8; W.pulse stays hidden)
   for (const [id, o] of Object.entries(W.pins)) o.userData.el.classList.toggle('active', !!step && step.pin === id);
-  let pp = null;
-  if (step && pulse) pp = (step.pin === 'traffic' || step.pin === 'busBack' || step.pin === 'bus') ? [b.pos.x, b.pos.z] : P[step.pin] || null;
-  W.pulse.visible = !!pp;
-  if (pp) {
-    const k = ((T - step.t0) % 2.0) / 2.0;
-    W.pulse.position.set(pp[0], 0.35, pp[1]); W.pulse.scale.setScalar(1 + k * 7);
-    W.pulse.material.opacity = 0.9 * (1 - k);
-    W.pulse.material.color.set(step.product === 'isb' ? '#FFA901' : '#1A73E8');
-  }
+  W.pulse.visible = false;
 
   // announcement envelopes (step 12)
   W.notes.forEach((n) => {

@@ -70,3 +70,9 @@ dd { margin: 0; }
 .talk { margin-top: 12px; background: #EEF4FE; border-radius: 12px; padding: 12px 14px; }
 .talk p { margin: 6px 0 0; }
 .muted { color: var(--muted); }
+
+.sound { display: grid; grid-template-columns: auto 1fr 1fr; gap: 10px; align-items: center; font-size: 13px; }
+.sound label { display: flex; flex-direction: column; gap: 2px; color: var(--muted); font-weight: 600; }
+.sound input { width: 100%; accent-color: var(--blue); }
+.sstat { margin-top: 6px; font-size: 12px; color: var(--muted); }
+.sstat.warn { color: #B3261E; font-weight: 700; }

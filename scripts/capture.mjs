@@ -14,9 +14,10 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const FILM_DIR = resolve(ROOT, '..', 'film');
 const FPS = 30, W = 1920, H = 1080;
 const EDGE = [
+  process.env.CAPTURE_BROWSER,
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
   'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
-].find(existsSync);
+].find((path) => path && existsSync(path));
 
 const args = process.argv.slice(2);
 const atIdx = args.indexOf('--at');
@@ -25,7 +26,7 @@ const fromIdx = args.indexOf('--frames');
 const FRAMES = fromIdx >= 0 ? +args[fromIdx + 1] : DURATION * FPS;
 
 if (!existsSync(resolve(ROOT, 'dist', 'display.html'))) { console.error('Run `npm run build` first.'); process.exit(1); }
-if (!EDGE) { console.error('Microsoft Edge not found.'); process.exit(1); }
+if (!EDGE) { console.error('Install Microsoft Edge or set CAPTURE_BROWSER to a Chromium executable.'); process.exit(1); }
 
 const server = await preview({ root: ROOT, preview: { port: 4179, strictPort: true, open: false }, logLevel: 'warn' });
 const url = 'http://localhost:4179/display.html?mode=film';

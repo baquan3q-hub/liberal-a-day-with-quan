@@ -9,10 +9,13 @@ import '../ui/hud.css';
 import * as THREE from 'three';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { buildWorld, updateWorld } from '../scene/world.js';
-import { CameraRig } from '../scene/camera.js';
+import { busState } from '../scene/world.js';
+import { sceneT, DISSOLVES } from '../data/day.js';
+import { CameraRig, timelinePose } from '../scene/camera.js';
 import { createHUD } from '../ui/hud.js';
 import { DURATION, STEPS, DAY_T0, SUMMARY_T0, stepAt, chapterAt, clockAt } from '../data/day.js';
 import { send, onMessage } from '../sync.js';
+import { createSound } from './audio.js';
 
 const params = new URLSearchParams(location.search);
 const FILM = params.get('mode') === 'film';
@@ -30,7 +33,7 @@ const labelsEl = document.getElementById('labels');
 const labels = new CSS2DRenderer({ element: labelsEl });
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.5, 900);
+const camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.5, 1600);
 const W = buildWorld(scene);
 const rig = new CameraRig(camera);
 const hud = createHUD(document.getElementById('hud'));
@@ -81,6 +84,12 @@ function edgeFade(cardOn) {
   }
 }
 
+const dissolveTarget = new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,samples:4});
+const dissolveScene = new THREE.Scene();
+const screenCamera = new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+const fadeMaterial = new THREE.MeshBasicMaterial({map:dissolveTarget.texture,transparent:true,depthTest:false,depthWrite:false});
+dissolveScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),fadeMaterial));
+const previousCamera = camera.clone();
 function render(t, dtReal) {
   const { bus } = updateWorld(W, t, { openRoofs: rig.roofsOpen() });
   rig.update(t, bus, dtReal);
@@ -88,7 +97,18 @@ function render(t, dtReal) {
   if (d > 0.5) camera.setViewOffset(SW + 2 * d, SH, 2 * d, 0, SW, SH);
   else if (camera.view && camera.view.enabled) { camera.clearViewOffset(); camera.aspect = SW / SH; camera.updateProjectionMatrix(); }
   hud.update(t, { toggles: S.toggles });
+  const cut=DISSOLVES.find(c => t>=c && t<c+.8);
+  if(cut !== undefined) {
+    const time=cut-.001, pose=timelinePose(time,busState(sceneT(time)));
+    previousCamera.copy(camera); previousCamera.position.copy(pose.p);previousCamera.lookAt(pose.l);
+    dissolveTarget.setSize(renderer.domElement.width,renderer.domElement.height);
+    renderer.setRenderTarget(dissolveTarget);renderer.render(scene,previousCamera);renderer.setRenderTarget(null);
+  }
   renderer.render(scene, camera);
+  if(cut !== undefined) {
+    const k=(t-cut)/.8;fadeMaterial.opacity=1-k*k*k*(k*(6*k-15)+10);
+    renderer.autoClear=false;renderer.render(dissolveScene,screenCamera);renderer.autoClear=true;
+  }
   edgeFade(!!stepAt(t) && S.toggles.popups);
   // map pins only while the day is running (intro / summary / end card stay clean)
   labelsEl.style.opacity = Math.max(0, Math.min(1, (t - DAY_T0 + 0.4) / 0.8, (SUMMARY_T0 + 0.4 - t) / 0.6));
@@ -102,10 +122,11 @@ if (FILM) {
   // wait for fonts + every image (logos and app screens) so a seek never shows a half-loaded frame
   const loadImg = (src) => new Promise((res) => { const i = new Image(); i.onload = i.onerror = () => res(); i.src = src; });
   const srcs = new Set([...document.images].map((i) => i.getAttribute('src')).filter(Boolean));
-  STEPS.forEach((s) => s.screen && srcs.add(s.screen));
-  Promise.all([document.fonts.ready, ...[...srcs].map(loadImg)]).then(() => { render(0, null); window.__ready = true; });
+  STEPS.forEach((s) => [s.screen].flat().filter(Boolean).forEach(src => srcs.add(src)));
+  Promise.all([W.ready, document.fonts.ready, ...[...srcs].map(loadImg)]).then(() => { render(0, null); window.__ready = true; });
 } else {
   // ---------- live loop ----------
+  const sound = createSound();
   let last = performance.now();
   const loop = (now) => {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
@@ -116,6 +137,7 @@ if (FILM) {
       if (S.t >= DURATION) S.t -= DURATION;
     }
     render(S.t, dt);
+    sound.update(S.t, S.playing);
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
@@ -161,6 +183,8 @@ if (FILM) {
       case 'view-reset': input(); rig.az = 0; rig.el = 0; rig.zoom = 1; break;
       case 'toggle': input(); S.toggles[m.key] = m.value; break;
       case 'attract': startAttract(); break;
+      case 'sound-toggle': sound.apply({ on: !sound.state().on }); break;
+      case 'sound-vol': if (m.key === 'music' || m.key === 'sfx') sound.apply({ [m.key]: Math.max(0, Math.min(1, +m.value)) }); break;
     }
     broadcast();
   });
@@ -170,12 +194,13 @@ if (FILM) {
     send('state', {
       t: S.t, playing: S.playing, speed: S.speed, attract: S.attract, area: rig.area,
       step: st ? st.id : null, chapter: ch ? ch.id : null, clock: clockAt(S.t), toggles: S.toggles,
-      idleFor: Math.round((performance.now() - S.lastInput) / 1000),
+      idleFor: Math.round((performance.now() - S.lastInput) / 1000), sound: sound.state(),
     });
   }
   setInterval(broadcast, 250);
   // keyboard on the TV window too (handy when testing on one screen)
   window.addEventListener('keydown', (e) => {
     if (e.key === 'f' || e.key === 'F') { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }
+    if (e.key === 'm' || e.key === 'M') { sound.apply({ on: !sound.state().on }); broadcast(); }
   });
 }

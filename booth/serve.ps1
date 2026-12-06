@@ -20,12 +20,14 @@ try { $listener.Start() } catch {
 }
 Write-Host "Liberal booth is running at http://localhost:$Port  (keep this window open; close it to stop)" -ForegroundColor Green
 
+# --autoplay-policy lets the TV play sound without a click. Edge reads flags only when it starts,
+# so it applies when no Edge window is open; otherwise one click on the TV window turns sound on.
 $edge = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") |
   Where-Object { Test-Path $_ } | Select-Object -First 1
 if ($NoBrowser) { } elseif ($edge) {
-  Start-Process $edge "--new-window --app=http://localhost:$Port/control.html"
+  Start-Process $edge "--new-window --autoplay-policy=no-user-gesture-required --app=http://localhost:$Port/control.html"
   Start-Sleep -Milliseconds 800
-  Start-Process $edge "--new-window --window-position=$TvX,0 --app=http://localhost:$Port/display.html"
+  Start-Process $edge "--new-window --autoplay-policy=no-user-gesture-required --window-position=$TvX,0 --app=http://localhost:$Port/display.html"
 } else {
   Start-Process "http://localhost:$Port/control.html"
   Start-Process "http://localhost:$Port/display.html"

@@ -23,8 +23,8 @@ function shadowAll(obj) {
 }
 
 // ---------- Houses ----------
-const WALLS = ['#F3E9DC', '#E8D5C4', '#F6F1E7', '#DDE7EE', '#F2E2C9', '#E9EEF2'];
-const ROOFS = ['#B5543C', '#8C4A3A', '#4F5D75', '#A0522D', '#6B7A8F'];
+export const WALLS = ['#F3E9DC', '#E8D5C4', '#F6F1E7', '#DDE7EE', '#F2E2C9', '#E9EEF2'];
+export const ROOFS = ['#B5543C', '#8C4A3A', '#4F5D75', '#A0522D', '#6B7A8F'];
 export function house(seed = 0, w = 7, d = 7, floors = 1) {
   const g = new THREE.Group();
   const wall = WALLS[seed % WALLS.length], roof = ROOFS[(seed * 3 + 1) % ROOFS.length];
@@ -45,12 +45,13 @@ export function house(seed = 0, w = 7, d = 7, floors = 1) {
   return g;
 }
 
+export const TUBE_COLORS = ['#F4D35E', '#EE964B', '#F7F4EA', '#B8D8D8', '#F0B8B8', '#C9E4CA'];
 // Vietnamese-style narrow tube house (nhà ống) for street variety
 export function tubeHouse(seed = 0) {
   const g = new THREE.Group();
   const floors = 2 + (seed % 3);
   const w = 4.5, d = 9, h = 3.1 * floors;
-  const colors = ['#F4D35E', '#EE964B', '#F7F4EA', '#B8D8D8', '#F0B8B8', '#C9E4CA'];
+  const colors = TUBE_COLORS;
   const body = box(w, h, d, colors[seed % colors.length]); body.position.y = h / 2; g.add(body);
   for (let f = 1; f < floors; f++) {
     const bal = box(w * 0.9, 0.15, 1.0, '#FFFFFF'); bal.position.set(0, f * 3.1, d / 2 + 0.5); g.add(bal);
@@ -63,11 +64,12 @@ export function tubeHouse(seed = 0) {
 }
 
 // ---------- Nature ----------
+export const GREENS = ['#4C9A2A', '#5DAA3A', '#3E8E41', '#6DB33F'];
 export function tree(seed = 0, s = 1) {
   const g = new THREE.Group();
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * s, 0.25 * s, 1.6 * s, 6), mat('#7A5A3A'));
   trunk.position.y = 0.8 * s; g.add(trunk);
-  const greens = ['#4C9A2A', '#5DAA3A', '#3E8E41', '#6DB33F'];
+  const greens = GREENS;
   const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(1.3 * s, 0), mat(greens[seed % greens.length]));
   crown.position.y = 2.4 * s; crown.rotation.y = seed; g.add(crown);
   if (seed % 2) {

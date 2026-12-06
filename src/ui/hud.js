@@ -54,11 +54,13 @@ export function createHUD(root) {
     <div class="row extra"><label class="lex"></label><div class="chips ex"></div></div>
     <div class="row next"><label>Next</label><div class="nexttxt"></div></div>`;
   root.append(card);
-  const q = (s) => card.querySelector(s);
+  const layerTemplate = card.innerHTML;
+  const layers = h('div','layers');
+  const old = h('div','layer old',layerTemplate), cur = h('div','layer cur',layerTemplate);
+  card.replaceChildren(layers); layers.append(old,cur);
   const screen = h('div', 'screen', '<div class="phones"></div><div class="cap">Real app screen · Vietnamese UI · data masked</div>');
   root.append(screen);
-  const phones = screen.querySelector('.phones');
-  let frames = [];
+
   const SCREEN_LABEL = {
     isb_monitor_map: 'Monitor app', isb_parent_trip: 'Parent app', sc_teacher_attendance: 'Teacher app',
     sc_teacher_comment: 'Teacher app', sc_canteen: 'Canteen', sc_health: 'Health room', sc_parent_notes: 'Parent app',
@@ -118,11 +120,13 @@ export function createHUD(root) {
   // ---- intro / summary / end
   const intro = h('div', 'intro', `
     ${company('intro-company')}
-    <h1>A Day with Quan</h1>
-    <p>How iSchoolBus and SchoolCare connect school, teachers and families</p>
-    <div class="intro-prods"><img src="logos/iSchoolBus_logo_color_1024.png"><img class="bleed" src="logos/logo_schoolcare_icon.png"></div>`);
+    <h1>How <span class="isb">iSchoolBus</span> and <span class="sc">SchoolCare</span> connect<br> school, teachers and families</h1>
+    <p class="intro-subtitle">A Day with Quan</p>
+    <div class="intro-prods">${Object.entries(PRODUCTS).map(([key, product]) =>
+      `<div class="tile-product ${key}"><span class="tile-icon"><img src="${product.logo}" alt="${product.name}"></span></div>`
+    ).join('')}</div>`);
   root.append(intro);
-  const introParts = ['.intro-company', 'h1', 'p', '.intro-prods'].map((s) => intro.querySelector(s));
+  const introParts = ['.intro-company', 'h1', '.intro-subtitle', '.intro-prods'].map((s) => intro.querySelector(s));
   const summary = h('div', 'summary', '<h2>One connected school day</h2><div class="cards"></div>');
   SUMMARY.forEach((s, i) => {
     const r = ROLES[s.role];
@@ -131,14 +135,56 @@ export function createHUD(root) {
   });
   root.append(summary);
   const end = h('div', 'end', `
-    ${company('end-company')}
-    <div class="end-logos"><img src="logos/iSchoolBus_logo_color_1024.png"><span>iSchoolBus</span><img src="logos/logo_schoolcare_icon.png"><span>SchoolCare</span></div>
+    <div class="end-glass"><div class="end-company">Liberal Technology</div>
+    <div class="end-logos">${intro.querySelector('.intro-prods').innerHTML}</div>
     <ul>${CLAIMS.map((c) => `<li>${c}</li>`).join('')}</ul>
-    <div class="cta">Ask our team for a live demo</div>`);
+    <div class="cta">Ask our team for a live demo</div></div>`);
   root.append(end);
+  const illustration = h('div','coverage-label','Illustration'); root.append(illustration);
 
   let lastStepId = null;
   const roleChip = (r) => `<span class="chip" style="--c:${ROLES[r].color}"><i>${ICONS[ROLES[r].icon]}</i>${ROLES[r].label}</span>`;
+
+  const oldScreen = screen.cloneNode(true);
+  root.append(oldScreen);
+  function fill(layer, step) {
+    const q = selector => layer.querySelector(selector);
+      const gather = !!step.gather;
+      layer.style.setProperty('--c', PRODUCTS[step.product].color);
+      q('.plogo').src = PRODUCTS[step.product].logo;
+      q('.pname').textContent = PRODUCTS[step.product].name;
+      q('.stepn').textContent = `Step ${step.id} of ${STEPS.length}`;
+      q('.title').innerHTML = step.status ? `${step.title} <span class="status">${step.status}</span>` : step.title;
+      q('.happened').textContent = step.happened;
+      q('.lby').textContent = gather ? 'Seen by' : 'Updated by';
+      q('.by').innerHTML = roleChip(step.by);
+      q('.lto').textContent = gather ? 'Data from' : 'Notified';
+      q('.to').innerHTML = (gather ? step.gather : step.to).map(roleChip).join('');
+      q('.extra').style.display = step.extra ? '' : 'none';
+      q('.lex').textContent = step.extraHead || '';
+      q('.ex').innerHTML = (step.extra || []).map((x, i) => {
+        const k = step.fly && step.fly.length === step.extra.length ? KINDS[step.fly[i]] : null;
+        return k ? `<span class="chip plain kind" style="--c:${k.color}"><i>${k.icon}</i>${x}</span>`
+          : `<span class="chip plain${/\(optional\)$/.test(x) ? ' opt' : ''}">${x}</span>`;
+      }).join('');
+
+      q('.nexttxt').textContent = step.next;
+  }
+  function setPhones(container,step) {
+    const phones = container.querySelector('.phones');
+      const list = screensOf(step);
+      if (list.length) {
+        const dual = list.length > 1;
+        phones.innerHTML = list.map((src) => {
+          const key = src.replace(/^.*\/|\.jpg$/g, '');
+          return `<div class="ph"><div class="frame${/_web$/.test(key) ? ' web' : ''}"><img src="${src}"></div>${dual ? `<span class="plabel">${SCREEN_LABEL[key] || ''}</span>` : ''}</div>`;
+        }).join('');
+
+        container.classList.toggle('wide', !dual && /dashboard|admin_overview|tv_emotion/.test(list[0]));
+        container.classList.toggle('dual', dual);
+      }
+    else phones.replaceChildren();
+  }
 
   function update(t, o = {}) {
     const show = { popups: true, flow: true, screens: true, claims: true, ...o.toggles };
@@ -167,58 +213,47 @@ export function createHUD(root) {
     ff.style.opacity = (chap && chap.fast) || (step && step.fast) ? 1 : 0;
 
     // event card
-    const cardA = step && show.popups ? win(t, step.t0, step.t1, 0.45) : 0;
+    const cardA = step && show.popups ? win(t, DAY_T0, SUMMARY_T0, 0.45) : 0;
     card.style.opacity = cardA; card.style.transform = `translateX(${(1 - cardA) * 40}px)`;
-    if (step && step.id !== lastStepId) {
+    const prev = step && STEPS[step.id - 2];
+    const k = prev ? clamp01((t-step.t0)/.6) : 1;
+    if(step && step.id !== lastStepId) {
       lastStepId = step.id;
-      const gather = !!step.gather;
-      card.style.setProperty('--c', PRODUCTS[step.product].color);
-      q('.plogo').src = PRODUCTS[step.product].logo;
-      q('.pname').textContent = PRODUCTS[step.product].name;
-      q('.stepn').textContent = `Step ${step.id} of ${STEPS.length}`;
-      q('.title').innerHTML = step.status ? `${step.title} <span class="status">${step.status}</span>` : step.title;
-      q('.happened').textContent = step.happened;
-      q('.lby').textContent = gather ? 'Seen by' : 'Updated by';
-      q('.by').innerHTML = roleChip(step.by);
-      q('.lto').textContent = gather ? 'Data from' : 'Notified';
-      q('.to').innerHTML = (gather ? step.gather : step.to).map(roleChip).join('');
-      q('.extra').style.display = step.extra ? '' : 'none';
-      q('.lex').textContent = step.extraHead || '';
-      q('.ex').innerHTML = (step.extra || []).map((x, i) => {
-        const k = step.fly && step.fly.length === step.extra.length ? KINDS[step.fly[i]] : null;
-        return k ? `<span class="chip plain kind" style="--c:${k.color}"><i>${k.icon}</i>${x}</span>`
-          : `<span class="chip plain${/\(optional\)$/.test(x) ? ' opt' : ''}">${x}</span>`;
-      }).join('');
-      if (step.feed) buildFeed(step.feed);
-      q('.nexttxt').textContent = step.next;
-      const list = screensOf(step);
-      if (list.length) {
-        const dual = list.length > 1;
-        phones.innerHTML = list.map((src) => {
-          const key = src.replace(/^.*\/|\.jpg$/g, '');
-          return `<div class="ph"><div class="frame${/_web$/.test(key) ? ' web' : ''}"><img src="${src}"></div>${dual ? `<span class="plabel">${SCREEN_LABEL[key] || ''}</span>` : ''}</div>`;
-        }).join('');
-        frames = [...phones.querySelectorAll('.frame')];
-        screen.classList.toggle('wide', !dual && /dashboard|admin_overview|tv_emotion/.test(list[0]));
-        screen.classList.toggle('dual', dual);
-      }
+      card.classList.toggle('has-screen',!!step.screen);
+      card.style.setProperty('--c',PRODUCTS[step.product].color);
+      fill(cur,step);
+      if(prev) fill(old,prev);
+      setPhones(screen,step);
+      setPhones(oldScreen,prev);
+      if(step.feed) buildFeed(step.feed);
     }
-    // the screen inset sits right under the card; the frame shrinks to fit above the bottom edge
-    // two phones: under the card if there is room, otherwise in the free space left of the card
-    if (step && step.screen) {
-      const topY = card.offsetTop + card.offsetHeight + 14;
-      const wide = screen.classList.contains('wide'), dual = screen.classList.contains('dual');
-      const avail = 1080 - 32 - 44 - topY - (dual ? 32 : 0);
-      // phones always sit under the card, in the bottom-right corner; a tall card just makes them smaller
-      const side = false;
-      screen.style.top = `${topY}px`;
-      let hgt = Math.max(dual ? 180 : 220, Math.min(wide ? 330 : 410, avail));
-      // a near-square web screen (aspect ~0.97) next to a phone (~0.45) must still fit the 560px column
-      if (dual && !side && frames.some((f) => f.classList.contains('web'))) hgt = Math.min(hgt, (560 - 18 - 40) / (0.97 + 0.45));
+    old.style.display = prev && k<1 ? '' : 'none';
+    old.style.opacity = 1-k;
+    old.style.transform = `translateY(${-12*k}px)`;
+    cur.style.opacity = k;
+    layers.style.height = prev && k<1 ? `${old.offsetHeight*(1-k)+cur.offsetHeight*k}px` : 'auto';
+    // Reserve the caption, labels and minimum phone height before sizing the card.
+    for (const [container,item] of [[oldScreen,prev],[screen,step]]) {
+      if (!item?.screen || (container===oldScreen && k===1)) continue;
+      const frames = container.querySelectorAll('.frame');
+      const dual = container.classList.contains('dual');
+      const minHeight = dual ? 290 : 330;
+      const largerPreview = item.id === 16 || item.id === 17;
+      const cardGap = largerPreview ? 32 : 14;
+      const bottomSpace = 1080 - 32 - 24 - (dual ? 30 : 0);
+      const maxCardHeight = bottomSpace - minHeight - cardGap - card.offsetTop;
+      const scale = Math.min(1, maxCardHeight / card.offsetHeight);
+      card.style.scale = String(scale);
+      const topY = Math.ceil(card.offsetTop + card.offsetHeight * scale) + cardGap;
+      container.style.top = `${topY}px`;
+      let hgt = Math.max(minHeight, Math.min(largerPreview ? 360 : 330, bottomSpace - topY));
+      if (dual && [...frames].some((f) => f.classList.contains('web'))) hgt = Math.min(hgt, (560 - 18 - 20) / (0.97 + 0.45));
       frames.forEach((f) => { f.style.height = `${Math.round(hgt)}px`; });
     }
-    const scrA = step && step.screen && show.screens ? win(t, step.t0 + 0.6, step.t1, 0.45) : 0;
-    screen.style.opacity = scrA; screen.style.transform = `translateY(${(1 - scrA) * 30}px)`;
+    if (!step?.screen && k===1) card.style.scale = '';
+    const scrA = step && step.screen && show.screens ? win(t, DAY_T0, SUMMARY_T0, .45) * (prev ? clamp01((t-step.t0)/.5) : 1) : 0;
+    screen.style.opacity = scrA;
+    oldScreen.style.opacity = prev?.screen && show.screens ? 1-clamp01((t-step.t0)/.5) : 0;
     const feedA = step && step.feed && show.screens ? win(t, step.t0 + 0.4, step.t1, 0.45) : 0;
     feed.style.opacity = feedA;
     feed.style.display = feedA > 0 ? '' : 'none';
@@ -240,13 +275,20 @@ export function createHUD(root) {
     }
 
     // information flow: by -> to, or (gather steps) each source -> by
-    const flowA = step && show.flow ? win(t, step.t0, step.t1, 0.45) : inDay && show.flow ? 0.35 : 0;
+    const flowA = step && show.flow ? win(t, DAY_T0, SUMMARY_T0, 0.45) : inDay && show.flow ? 0.35 : 0;
     flow.style.opacity = flowA;
     const links = !step ? [] : step.gather ? step.gather : step.to;
     nodes.forEach((n, i) => {
       const r = ROLE_ORDER[i];
-      n.classList.toggle('by', !!step && step.by === r);
-      n.classList.toggle('to', links.includes(r));
+      const blend = prev ? clamp01((t-step.t0)/.4) : 1;
+      const by = Number(prev?.by===r)*(1-blend)+Number(step?.by===r)*blend;
+      const to = Number((prev?.gather || prev?.to || []).includes(r))*(1-blend)+Number(links.includes(r))*blend;
+      const ic=n.firstElementChild;
+      ic.style.background = `color-mix(in srgb, var(--c) ${100*by}%, color-mix(in srgb, white ${100*to}%, #eef1f7))`;
+      ic.style.color = `color-mix(in srgb, white ${100*by}%, color-mix(in srgb, var(--c) ${100*to}%, #8a93ab))`;
+      ic.style.borderColor = `color-mix(in srgb, var(--c) ${100*Math.max(by,to)}%, transparent)`;
+      ic.style.transform = `scale(${1+.12*by})`;
+      n.lastElementChild.style.fontWeight = String(Math.round(600+200*by));
     });
     arcs.forEach((a, i) => {
       const r = ROLE_ORDER[i];
@@ -299,6 +341,7 @@ export function createHUD(root) {
       const k = clamp01((t - SUMMARY_T0 - 0.6 - i * 0.5) / 0.6);
       c.style.opacity = k; c.style.transform = `translateY(${(1 - k) * 24}px)`;
     });
+    illustration.style.opacity = win(t,177,200.3,.6);
     end.style.opacity = win(t, END_T0, DURATION - 0.4, 0.6);
     end.querySelector('ul').style.display = show.claims ? '' : 'none';
   }

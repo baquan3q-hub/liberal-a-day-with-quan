@@ -47,8 +47,15 @@ app.innerHTML = `
       ${[['popups', 'Event cards'], ['flow', 'Information flow'], ['screens', 'Real app screens'], ['claims', 'Claims on end card']]
         .map(([k, l]) => `<label><input type="checkbox" data-k="${k}" checked> ${l}</label>`).join('')}
     </div>
+    <h3>Sound on TV</h3>
+    <div class="sound">
+      <button id="snd" title="Sound on / off (M)">🔊 Sound on</button>
+      <label>Music <input type="range" id="volMusic" min="0" max="1" step="0.05" value="0.8"></label>
+      <label>Effects <input type="range" id="volSfx" min="0" max="1" step="0.05" value="0.8"></label>
+    </div>
+    <div class="sstat" id="sndStatus">—</div>
     <button id="attract" class="ghost wide">Start attract loop now</button>
-    <p class="hint">Keys: Space play/pause · ← → step · 1–${AREAS.length} areas · 0 auto · R restart. The TV loops by itself after 60 s without input.</p>
+    <p class="hint">Keys: Space play/pause · ← → step · 1–${AREAS.length} areas · 0 auto · R restart · M sound on/off. The TV loops by itself after 60 s without input.</p>
   </div>
   <div class="col detail" id="detail"></div>
 </main>`;
@@ -85,6 +92,9 @@ $('#zout').onclick = () => send('zoom', { f: 1 / 0.85 });
 $('#vreset').onclick = () => send('view-reset');
 $('#attract').onclick = () => send('attract');
 app.querySelectorAll('.toggles input').forEach((i) => { i.onchange = () => send('toggle', { key: i.dataset.k, value: i.checked }); });
+$('#snd').onclick = () => send('sound-toggle');
+const vols = { music: $('#volMusic'), sfx: $('#volSfx') };
+Object.entries(vols).forEach(([key, el]) => { el.oninput = () => send('sound-vol', { key, value: +el.value }); });
 $('#openTv').onclick = () => window.open('display.html', 'liberal-tv', 'popup,width=1280,height=720');
 
 // ---------- orbit pad ----------
@@ -108,6 +118,7 @@ window.addEventListener('keydown', (e) => {
   else if (e.key === 'ArrowRight') { e.preventDefault(); send('step-rel', { dir: 1 }); }
   else if (e.key === 'ArrowLeft') { e.preventDefault(); send('step-rel', { dir: -1 }); }
   else if (e.key === 'r' || e.key === 'R') send('restart');
+  else if (e.key === 'm' || e.key === 'M') send('sound-toggle');
   else if (e.key === '0') send('area', { area: 'auto' });
   else if (/^[1-9]$/.test(e.key) && AREAS[+e.key - 1]) send('area', { area: AREAS[+e.key - 1].id });
 });
@@ -128,6 +139,16 @@ onMessage((m) => {
   app.querySelectorAll('#speed button').forEach((b) => b.classList.toggle('on', +b.dataset.s === m.speed));
   app.querySelectorAll('#areas button').forEach((b) => b.classList.toggle('on', b.dataset.a === (m.area || 'auto')));
   app.querySelectorAll('.toggles input').forEach((i) => { i.checked = !!m.toggles[i.dataset.k]; });
+  if (m.sound) {
+    const snd = m.sound;
+    $('#snd').textContent = snd.on ? '🔊 Sound on' : '🔇 Sound off';
+    $('#snd').classList.toggle('on', snd.on);
+    Object.entries(vols).forEach(([k, el]) => { if (document.activeElement !== el) el.value = snd[k]; });
+    const st = $('#sndStatus');
+    st.textContent = !snd.on ? 'Muted' : snd.unlocked ? `Playing · music ${Math.round(snd.music * 100)}% · effects ${Math.round(snd.sfx * 100)}%`
+      : 'Sound blocked by the browser — click the TV window once';
+    st.classList.toggle('warn', snd.on && !snd.unlocked);
+  }
   if (shownStep !== m.step) {
     shownStep = m.step;
     $('#detail').innerHTML = st ? `
